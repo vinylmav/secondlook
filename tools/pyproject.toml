@@ -1,0 +1,16 @@
+[project]
+name = "secondlook-tools"
+version = "0.1.0"
+description = "Host-side dataset conversion, cross-validation, and model tooling for SecondLook"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "wfdb>=4.1",
+]
+
+[project.optional-dependencies]
+ml = [
+    "scikit-learn>=1.4",
+    "matplotlib>=3.8",
+]
