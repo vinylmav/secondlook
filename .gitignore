@@ -1,0 +1,38 @@
+# Build artifacts
+build/
+*.o
+*.d
+*.a
+*.out
+qnx/hello
+qnx/bin/
+host/sleval_host
+core/tests/test_filters
+core/tests/test_synthetic
+
+# Python / uv
+.venv/
+tools/.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Dataset and converted recordings (never commit PhysioNet data)
+data/
+*.slr
+
+# QNX SDK, generated system images, VM artifacts
+qnx-target/
+*.ifs
+*.img
+*.iso
+*.qcow2
+*.vmdk
+*.vmx
+*.nvram
+*.log
+
+# OS / editor noise
+.DS_Store
+*.swp
+*~
