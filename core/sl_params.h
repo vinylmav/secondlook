@@ -21,9 +21,10 @@ typedef struct {
 
 static inline sl_params_t sl_default_params(void) {
     sl_params_t p;
-    p.sqi_good        = 0.65f;
-    p.ebr_ok          = 45.0f;
-    p.etc_ok          = 130.0f;
+    /* Frozen consensus parameters from 5-fold stratified CV (seed=2015) */
+    p.sqi_good        = 0.90f;
+    p.ebr_ok          = 50.0f;
+    p.etc_ok          = 105.0f;
     p.asy_max_gap_s   = 3.0f;
     p.vta_max_hr      = 100.0f;
     p.vta_max_cv      = 0.20f;
