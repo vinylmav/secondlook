@@ -67,8 +67,8 @@ float sl_compute_sqi(int kind, const float *x, const uint8_t *nan_mask, int n,
 
     /* 2. Flatline & clipping detection in eval window */
     float flat_eps = (kind == SL_CH_ABP) ? 0.05f : 1e-4f;
-    float min_bin_pp = (kind == SL_CH_ABP) ? 3.0f
-                     : (kind == SL_CH_ECG ? 0.03f : 0.005f);
+    float min_bin_pp = (kind == SL_CH_ABP) ? 5.0f
+                     : (kind == SL_CH_ECG ? 0.04f : 0.025f);
 
     int flat_run = 0;
     int max_flat_run = 0;
@@ -89,25 +89,26 @@ float sl_compute_sqi(int kind, const float *x, const uint8_t *nan_mask, int n,
         return 0.05f;
     }
 
-    /* Check 1-second sub-windows for low peak-to-peak */
-    int nb_1s = eval_len / SL_FS;
+    /* Check 2.5-second sub-windows for low peak-to-peak (handles slow 25-35 bpm rhythms) */
+    int bin_len = (5 * SL_FS) / 2; /* 625 samples = 2.5 s */
+    int nb_bins = eval_len / bin_len;
     int flat_bins = 0;
-    for (int b = 0; b < nb_1s; b++) {
-        int s = eval_start + b * SL_FS;
+    for (int b = 0; b < nb_bins; b++) {
+        int s = eval_start + b * bin_len;
         float bmin = 1e30f;
         float bmax = -1e30f;
         int valid = 0;
-        for (int i = s; i < s + SL_FS; i++) {
+        for (int i = s; i < s + bin_len; i++) {
             if (nan_mask[i] != 0u) continue;
             if (x[i] < bmin) bmin = x[i];
             if (x[i] > bmax) bmax = x[i];
             valid++;
         }
-        if (valid < SL_FS / 2 || (bmax - bmin) < min_bin_pp) {
+        if (valid < bin_len / 2 || (bmax - bmin) < min_bin_pp) {
             flat_bins++;
         }
     }
-    float flat_bin_frac = (nb_1s > 0) ? ((float)flat_bins / (float)nb_1s) : 1.0f;
+    float flat_bin_frac = (nb_bins > 0) ? ((float)flat_bins / (float)nb_bins) : 1.0f;
     float sat_frac = (float)identical_cnt / (float)eval_len;
     if (sat_frac > 0.35f || flat_bin_frac > 0.40f) {
         return 0.10f;
@@ -130,16 +131,24 @@ float sl_compute_sqi(int kind, const float *x, const uint8_t *nan_mask, int n,
         return 0.15f;
     }
 
-    float med_amp = median_small(eval_amps, eval_beats);
+    float eval_amps_copy[SL_MAX_BEATS];
+    for (int i = 0; i < eval_beats; i++) eval_amps_copy[i] = eval_amps[i];
+    float med_amp = median_small(eval_amps_copy, eval_beats);
     if (kind == SL_CH_ABP && med_amp < p->abp_min_pp_mmhg) {
         return 0.15f;
     }
-    if (kind == SL_CH_PPG && med_amp <= 1e-4f) {
+    if (kind == SL_CH_PPG && med_amp < 0.03f) {
         return 0.10f;
     }
     if (kind == SL_CH_ECG && med_amp < 0.05f) {
         return 0.15f;
     }
+
+    /* Check amplitude consistency across beats (catches artifact / catheter whip) */
+    float amp_devs[SL_MAX_BEATS];
+    for (int i = 0; i < eval_beats; i++) amp_devs[i] = fabsf(eval_amps[i] - med_amp);
+    float amp_mad = median_small(amp_devs, eval_beats);
+    float amp_irreg = (med_amp > 1e-6f) ? (amp_mad / med_amp) : 1.0f;
 
     /* Check ABP physiological mean pressure */
     if (kind == SL_CH_ABP) {
@@ -149,7 +158,7 @@ float sl_compute_sqi(int kind, const float *x, const uint8_t *nan_mask, int n,
         }
     }
 
-    /* RR intervals: plausible [30, 220] bpm => [250*60/220=68.2, 250*60/30=500] samples */
+    /* RR intervals: plausible [25, 220] bpm => [250*60/220=68, 250*60/25=600] samples */
     int n_rr = eval_beats - 1;
     int plausible_rr = 0;
     float rrs[SL_MAX_BEATS];
@@ -170,8 +179,7 @@ float sl_compute_sqi(int kind, const float *x, const uint8_t *nan_mask, int n,
         rrs[i] = (float)rr;
         rr_sum += (double)rr;
         if (rr > max_gap) max_gap = rr;
-        /* 30..220 bpm -> 68..500 samples; allow slightly lower 25 bpm (600) in EBR check */
-        if (rr >= 68 && rr <= 500) {
+        if (rr >= 68 && rr <= 600) {
             plausible_rr++;
         }
     }
@@ -179,7 +187,7 @@ float sl_compute_sqi(int kind, const float *x, const uint8_t *nan_mask, int n,
     float rr_plaus_frac = (n_rr > 0) ? ((float)plausible_rr / (float)n_rr) : 0.0f;
     float rr_mean = (n_rr > 0) ? (float)(rr_sum / (double)n_rr) : 0.0f;
 
-    /* RR irregularity (MAD / median) */
+    /* RR irregularity (both MAD/median and CV = std/mean) */
     float rrs_copy[SL_MAX_BEATS];
     for (int i = 0; i < n_rr; i++) rrs_copy[i] = rrs[i];
     float rr_med = median_small(rrs_copy, n_rr);
@@ -187,7 +195,15 @@ float sl_compute_sqi(int kind, const float *x, const uint8_t *nan_mask, int n,
     for (int i = 0; i < n_rr; i++) devs[i] = fabsf(rrs[i] - rr_med);
     float rr_mad = median_small(devs, n_rr);
     float rel_irreg = (rr_med > 1.0f) ? (rr_mad / rr_med) : 1.0f;
-    (void)rr_mean;
+
+    double rr_var = 0.0;
+    for (int i = 0; i < n_rr; i++) {
+        double d = (double)rrs[i] - (double)rr_mean;
+        rr_var += d * d;
+    }
+    float rr_cv = (n_rr > 0 && rr_mean > 1.0f)
+                ? (float)(sqrt(rr_var / (double)n_rr) / (double)rr_mean)
+                : 1.0f;
 
     /* Amplitude consistency (penalize huge artifact spikes) */
     int spike_beats = 0;
@@ -203,13 +219,24 @@ float sl_compute_sqi(int kind, const float *x, const uint8_t *nan_mask, int n,
     sqi -= 1.8f * nan_frac;
     sqi -= 0.8f * flat_bin_frac;
     sqi -= 0.6f * sat_frac;
-    sqi -= 0.6f * (1.0f - rr_plaus_frac);
+    sqi -= 0.7f * (1.0f - rr_plaus_frac);
     sqi -= 0.7f * spike_frac;
-    if (rel_irreg > 0.25f) {
-        float excess = rel_irreg - 0.25f;
-        sqi -= (excess > 0.5f ? 0.5f : excess) * 1.2f;
+    if (rel_irreg > 0.20f) {
+        float excess = rel_irreg - 0.20f;
+        sqi -= (excess > 0.5f ? 0.5f : excess) * 1.8f;
     }
-    if (max_gap > (int)(2.5f * SL_FS)) {
+    if (rr_cv > 0.35f) {
+        float cex = rr_cv - 0.35f;
+        sqi -= (cex > 0.5f ? 0.5f : cex) * 1.2f;
+    }
+    if (amp_irreg > 0.35f) {
+        float aex = amp_irreg - 0.35f;
+        sqi -= (aex > 0.5f ? 0.5f : aex) * 1.2f;
+    }
+    if (max_gap > (int)(3.2f * SL_FS)) {
+        sqi -= 0.40f;
+    } else if (max_gap > (int)(2.4f * SL_FS) && rr_cv > 0.35f) {
+        /* Unexpected long pause in an irregular rhythm */
         sqi -= 0.35f;
     }
 

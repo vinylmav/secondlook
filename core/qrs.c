@@ -133,7 +133,9 @@ int sl_detect_qrs(const float *x, int n, const uint8_t *nan_mask,
     int    nbeats         = 0;
     int    last_mwi_beat  = -QRS_REFRACT;
     int    last_r_pos     = -QRS_REFRACT;
-    float  rr_avg         = 0.8f * SL_FS; /* 75 bpm initial prior */
+    float  last_mwi_pk    = 0.0f;
+    float  last_qrs_amp   = 0.0f;
+    float  rr_avg         = 1.2f * SL_FS; /* 50 bpm initial prior avoids premature brady search-back */
     int    cand_idx       = -1;
     float  cand_val       = 0.0f;
     float  rr_hist[8];
@@ -141,7 +143,9 @@ int sl_detect_qrs(const float *x, int n, const uint8_t *nan_mask,
 
     for (int i = 1; i < n - 1; i++) {
         /* Search-back if long gap since last accepted beat */
-        if (cand_idx >= 0 && (i - last_mwi_beat) > (int)(1.66f * rr_avg)) {
+        int sb_limit = (rr_cnt >= 2) ? (int)(1.66f * rr_avg) : (2 * SL_FS);
+        if (cand_idx >= 0 && (i - last_mwi_beat) > sb_limit &&
+            (cand_idx - last_mwi_beat) >= 90) {
             float thresh1 = npki + 0.25f * (spki - npki);
             float thresh2 = 0.50f * thresh1;
             if (cand_val >= thresh2 &&
@@ -155,7 +159,7 @@ int sl_detect_qrs(const float *x, int n, const uint8_t *nan_mask,
                     nbeats++;
                     if (nbeats >= 2) {
                         int rr = r_pos - last_r_pos;
-                        if (rr >= QRS_REFRACT && rr <= 2 * SL_FS) {
+                        if (rr >= QRS_REFRACT && rr <= 3 * SL_FS) {
                             rr_hist[rr_cnt % 8] = (float)rr;
                             rr_cnt++;
                             int m = (rr_cnt < 8) ? rr_cnt : 8;
@@ -166,6 +170,8 @@ int sl_detect_qrs(const float *x, int n, const uint8_t *nan_mask,
                     }
                     last_r_pos    = r_pos;
                     last_mwi_beat = cand_idx;
+                    last_mwi_pk   = cand_val;
+                    last_qrs_amp  = amp;
                     float capped = (cand_val > 4.0f * spki) ? (4.0f * spki) : cand_val;
                     spki = 0.25f * capped + 0.75f * spki;
                 }
@@ -181,14 +187,17 @@ int sl_detect_qrs(const float *x, int n, const uint8_t *nan_mask,
         float thresh1 = npki + 0.25f * (spki - npki);
 
         if ((i - last_mwi_beat) < QRS_REFRACT) {
-            /* Update candidate if larger peak appears inside refractory? No, ignore */
             continue;
         }
 
         if (pk >= thresh1 && !near_nan(nan_mask, i, n, QRS_NAN_MARGIN)) {
             float amp = 0.0f;
             int r_pos = refine_qrs_pos(work_bp, nan_mask, n, i, &amp);
-            if (nbeats == 0 || (r_pos - last_r_pos) >= QRS_REFRACT) {
+            int dt_r = (nbeats > 0) ? (r_pos - last_r_pos) : 1000;
+            /* T-wave discrimination in 200..360 ms window */
+            int is_twave = (nbeats > 0 && dt_r < 90 &&
+                            (pk < 0.45f * last_mwi_pk || amp < 0.50f * last_qrs_amp));
+            if (!is_twave && (nbeats == 0 || dt_r >= QRS_REFRACT)) {
                 if (nbeats < max_beats) {
                     beats_out[nbeats] = r_pos;
                     amp_out[nbeats]   = amp;
@@ -196,7 +205,7 @@ int sl_detect_qrs(const float *x, int n, const uint8_t *nan_mask,
                 }
                 if (nbeats >= 2) {
                     int rr = r_pos - last_r_pos;
-                    if (rr >= QRS_REFRACT && rr <= 2 * SL_FS) {
+                    if (rr >= QRS_REFRACT && rr <= 3 * SL_FS) {
                         rr_hist[rr_cnt % 8] = (float)rr;
                         rr_cnt++;
                         int m = (rr_cnt < 8) ? rr_cnt : 8;
@@ -207,13 +216,17 @@ int sl_detect_qrs(const float *x, int n, const uint8_t *nan_mask,
                 }
                 last_r_pos    = r_pos;
                 last_mwi_beat = i;
+                last_mwi_pk   = pk;
+                last_qrs_amp  = amp;
                 cand_idx      = -1;
                 cand_val      = 0.0f;
                 float capped  = (pk > 4.0f * spki) ? (4.0f * spki) : pk;
                 spki = 0.125f * capped + 0.875f * spki;
+            } else if (is_twave) {
+                npki = 0.125f * pk + 0.875f * npki;
             }
         } else {
-            if (pk > cand_val) {
+            if ((i - last_mwi_beat) >= 90 && pk > cand_val) {
                 cand_idx = i;
                 cand_val = pk;
             }
