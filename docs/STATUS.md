@@ -38,3 +38,46 @@ Total                     | ALL  |   294 |   456 |   750 |   375 |   375
 - **P0 (in parallel):** Complete Option A (`lima` + `qemu` + QNX SDP 8.0) and verify `qnx/hello` on the QNX 8.0 target, create public GitHub repo `secondlook`, and merge `p1-data`.
 - **P2 (host-only):** Implement portable C99 verifier core (`core/`), synthetic unit tests, `host/sleval_host.c`, and 5-fold CV tuning (`tools/cv_eval.py`).
 
+## 2026-12-11 23:42 EST — Phase P2 (Portable C verifier core + host evaluation)
+
+### Gate Checklist
+- [x] `core/tests/run_tests.sh` passes (`test_filters`, `test_synthetic`, and `nm -u` zero-malloc check).
+- [x] `tools/cv_eval.py` (5-fold stratified CV, `seed=2015`, 60 combos) produces the pooled held-out table in `docs/RESULTS.md`.
+- [x] Missed true alarms (`FN = 9` pooled held-out; `FN = 6` frozen parameters) recorded honestly with per-record root causes in `docs/RESULTS.md`.
+- [x] Final frozen parameters (`sqi_good=0.90f`, `ebr_ok=50.0f`, `etc_ok=105.0f`) committed in `core/sl_params.h`, and algorithm documented in `docs/ALGORITHM.md`.
+
+### Evidence
+Commands:
+```sh
+./core/tests/run_tests.sh
+cc -std=c99 -O2 -Wall -Wextra -Werror host/sleval_host.c core/slr.c core/filt.c core/qrs.c core/pulse.c core/sqi.c core/rules.c -lm -o build/sleval_host
+./build/sleval_host data/slr/*.slr > build/host_frozen.csv
+uv run --directory tools python cv_eval.py
+```
+Output excerpt:
+```text
+PASS zero-malloc check (nm -u)
+PASS test_bandpass_response (r10=0.629, r05=0.0072, r60=0.0292)
+PASS test_lowpass_response (r2=14.024, r60=0.0292)
+PASS test_nan_imputation
+PASS test_qrs_and_pulse_accuracy
+PASS test_rules_and_fail_loud
+[core/tests] All unit tests passed.
+
+=== Pooled Held-Out 5-Fold CV Results (750 records) ===
+Type      TP    FN    FP    TN     Score
+------------------------------------------
+ASY       21     1    11    89    87.30%
+EBR       41     5     6    37    71.56%
+ETC      129     2     2     7    91.89%
+VTA       88     1   225    27    33.33%
+VFB        6     0    31    21    46.55%
+------------------------------------------
+ALL      285     9   275   181    59.29%
+```
+
+### What Is Next
+- **P0 (Gate P0):** Finish installing `lima` + `qemu`, install QNX SDP 8.0 from `~/Downloads/qnx-setup-2.0.4-202501021438-linux.run`, boot QEMU `x86_64` QNX 8.0 target, and prove `qnx/hello` runs on target.
+- **P3 (`p3-runtime`):** Do not start P3 until Gate P0 (`qcc` + target verified) passes!
+
+
