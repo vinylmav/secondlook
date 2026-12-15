@@ -1,0 +1,5 @@
+# SecondLook post-startup hook (copied to mkqnximage local/snippets/post_start.custom)
+if [ -x /data/secondlook/bin/annunciator ] && [ -f /data/secondlook/slm-secondlook.xml ]; then
+    echo "---> Starting SecondLook via SLM"
+    on -T slm_t /proc/boot/slm -n /dev/slm_secondlook -r restart -R 120/min -V /data/secondlook/slm-secondlook.xml > /tmp/secondlook-slm.log 2>&1 &
+fi

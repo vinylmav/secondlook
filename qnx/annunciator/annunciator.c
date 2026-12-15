@@ -393,6 +393,7 @@ int main(int argc, char **argv) {
                 s->state = SL_STATE_HOLDING;
                 arm_slot_timer(s, idx, SL_PULSE_HOLD_EXPIRED, 0, SL_HOLD_NS);
                 if (MsgSendPulse(g_verifier_coid, 60, SL_PULSE_ALARM, (int)a.alarm_id) != 0) {
+                    fprintf(stderr, "[ann] MsgSendPulse(ALARM) failed: %s\n", strerror(errno));
                     drop_verifier();
                 }
             }

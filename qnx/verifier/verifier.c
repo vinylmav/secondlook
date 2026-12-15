@@ -11,6 +11,7 @@
 #include <sys/mman.h>
 #include <sys/neutrino.h>
 #include <sys/syspage.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "../../core/sl_core.h"
@@ -34,6 +35,11 @@ static void on_sigusr1(int sig) {
 static void on_sigusr2(int sig) {
     (void)sig;
     g_inject_delay_ms = 320;
+}
+
+static void on_sighup(int sig) {
+    (void)sig;
+    g_inject_delay_ms = 150;
 }
 
 typedef struct {
@@ -60,14 +66,16 @@ static void unmap_ring(ring_handle_t *h) {
     }
 }
 
+static uint64_t mono_ns(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
+}
+
 static int read_device_channels(ring_handle_t *h, uint64_t end_idx,
                                 uint64_t ecg_write_idx, int require_live,
                                 sl_chan_t *out_ch, int *io_nch) {
-    if (access(h->dev_path, F_OK) != 0) {
-        /* Device resmgr is dead/absent; unmap stale shm handle */
-        unmap_ring(h);
-        return -1;
-    }
+    /* Map strictly via /dev/shmem (read-only); never open bedsim resmgr paths */
     try_map_ring(h);
     if (!h->ring) return -1;
 
@@ -76,15 +84,49 @@ static int read_device_channels(ring_handle_t *h, uint64_t end_idx,
     uint8_t  kinds[SL_MAX_CHANS];
     uint64_t w_idx = 0;
     uint32_t gen = 0;
+    uint64_t hb_ns = 0;
 
-    if (sl_wave_read_phys(h->ring, end_idx, SL_WIN_SAMPLES, tmp_bufs,
-                          &nchan, kinds, &w_idx, &gen) != 0) {
+    if (require_live) {
+        uint64_t pre_hb = h->ring->heartbeat_ns;
+        uint64_t pre_now = mono_ns();
+        if (pre_hb == 0 || (pre_now > pre_hb && (pre_now - pre_hb) > 400000000ULL)) {
+            unmap_ring(h);
+            return -1;
+        }
+    }
+
+    int rc = sl_wave_read_phys(h->ring, end_idx, SL_WIN_SAMPLES, tmp_bufs,
+                               &nchan, kinds, &w_idx, &gen, &hb_ns);
+    if (rc != 0 && end_idx != UINT64_MAX && h->ring->nchan > 0) {
+        uint64_t cur_w = h->ring->write_idx;
+        if (cur_w < end_idx && (end_idx - cur_w) <= 50u) {
+            usleep(45000);
+            rc = sl_wave_read_phys(h->ring, end_idx, SL_WIN_SAMPLES, tmp_bufs,
+                                   &nchan, kinds, &w_idx, &gen, &hb_ns);
+            if (rc != 0) {
+                cur_w = h->ring->write_idx;
+                if (cur_w < end_idx && (end_idx - cur_w) <= 50u) {
+                    rc = sl_wave_read_phys(h->ring, UINT64_MAX, SL_WIN_SAMPLES, tmp_bufs,
+                                           &nchan, kinds, &w_idx, &gen, &hb_ns);
+                }
+            }
+        }
+    }
+    if (rc != 0) {
         return -1;
     }
-    /* Reject stale ring if another bedsim instance froze or died */
-    if (require_live && ecg_write_idx > 0 &&
-        (w_idx + 2u * SL_FS < ecg_write_idx || ecg_write_idx + 2u * SL_FS < w_idx)) {
-        return -1;
+
+    /* Reject stale/dead bedsim ring if heartbeat stopped > 400 ms or write_idx diverged */
+    uint64_t now = mono_ns();
+    if (require_live) {
+        if (hb_ns == 0 || (now > hb_ns && (now - hb_ns) > 400000000ULL)) {
+            unmap_ring(h);
+            return -1;
+        }
+        if (ecg_write_idx > 0 &&
+            (w_idx + 10u * SL_FS < ecg_write_idx || ecg_write_idx + 10u * SL_FS < w_idx)) {
+            return -1;
+        }
     }
 
     for (uint32_t c = 0; c < nchan && *io_nch < SL_MAX_CHANS; c++) {
@@ -125,6 +167,8 @@ int main(int argc, char **argv) {
         sigaction(SIGUSR1, &sa, NULL);
         sa.sa_handler = on_sigusr2;
         sigaction(SIGUSR2, &sa, NULL);
+        sa.sa_handler = on_sighup;
+        sigaction(SIGHUP, &sa, NULL);
     }
 
     struct sched_param sp;

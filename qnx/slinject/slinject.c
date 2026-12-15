@@ -1,20 +1,78 @@
 #include <devctl.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <unistd.h>
 
+#include "../../core/sl_core.h"
 #include "../include/sl_proto.h"
+#include "../include/sl_ring.h"
 
 static void usage(const char *prog) {
     fprintf(stderr,
-            "Usage: %s <ecg|ppg|abp> <status | lead-off SEC | noise SEC | flatline SEC | load PATH [START_SEC]>\n",
-            prog);
+            "Usage: %s <ecg|ppg|abp> <status | lead-off SEC | noise SEC | flatline SEC | load PATH [START_SEC]>\n"
+            "       %s events\n",
+            prog, prog);
+}
+
+static int dump_events(void) {
+    int fd = shm_open(SL_SHM_EVENTS, O_RDONLY, 0);
+    if (fd < 0) {
+        fprintf(stderr, "shm_open %s: %s\n", SL_SHM_EVENTS, strerror(errno));
+        return 1;
+    }
+    const sl_event_ring_t *r = (const sl_event_ring_t *)mmap(
+        NULL, sizeof(sl_event_ring_t), PROT_READ, MAP_SHARED, fd, 0);
+    close(fd);
+    if (r == MAP_FAILED) {
+        perror("mmap /sl_events");
+        return 1;
+    }
+
+    sl_event_ring_t snap;
+    for (int i = 0; i < 16; i++) {
+        uint_fast64_t s1 = atomic_load_explicit(&r->seq, memory_order_acquire);
+        if ((s1 & 1u) != 0u) continue;
+        memcpy(&snap, r, sizeof(snap));
+        atomic_thread_fence(memory_order_acquire);
+        uint_fast64_t s2 = atomic_load_explicit(&r->seq, memory_order_acquire);
+        if (s1 == s2) break;
+    }
+    munmap((void *)r, sizeof(sl_event_ring_t));
+
+    printf("alarms=%llu loud=%llu quiet=%llu late=%llu disc=%llu restarts=%llu max_us=%u up=%u\n",
+           (unsigned long long)snap.alarms,
+           (unsigned long long)snap.loud,
+           (unsigned long long)snap.quiet,
+           (unsigned long long)snap.late_verdicts,
+           (unsigned long long)snap.verifier_disconnects,
+           (unsigned long long)snap.verifier_restarts,
+           snap.max_verdict_us,
+           snap.verifier_up);
+
+    uint64_t n = snap.write_idx;
+    uint64_t start = (n > 16u) ? (n - 16u) : 0u;
+    for (uint64_t i = start; i < n; i++) {
+        const sl_event_t *e = &snap.events[i & (SL_EVENT_CAP - 1u)];
+        printf("ev seq=%llu id=%u state=%u reason=%s hr=%.1f compute_us=%u\n",
+               (unsigned long long)e->seq_no,
+               e->alarm_id,
+               (unsigned)e->state,
+               sl_reason_code_str(e->reason),
+               (double)e->evidence_hr_x10 / 10.0,
+               e->compute_us);
+    }
+    return 0;
 }
 
 int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "events") == 0) {
+        return dump_events();
+    }
     if (argc < 3) {
         usage(argv[0]);
         return 1;

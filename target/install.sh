@@ -28,8 +28,20 @@ if [[ -f "${ROOT_DIR}/web/index.html" ]]; then
     scp -P "${SSH_PORT}" "${SSH_OPTS[@]}" "${ROOT_DIR}/web/index.html" "root@${IP}:/data/secondlook/web/"
 fi
 
+scp -P "${SSH_PORT}" "${SSH_OPTS[@]}" \
+    "${ROOT_DIR}/target/slm-secondlook.xml" \
+    "${ROOT_DIR}/target/faults.sh" \
+    "root@${IP}:/data/secondlook/"
+
 if [[ $# -gt 0 ]]; then
     scp -P "${SSH_PORT}" "${SSH_OPTS[@]}" "$@" "root@${IP}:/data/secondlook/slr/"
 fi
+
+ssh -p "${SSH_PORT}" "${SSH_OPTS[@]}" "root@${IP}" '
+if [ ! -f /data/secondlook/playlist.txt ]; then
+    ls /data/secondlook/slr/*.slr > /data/secondlook/playlist.txt 2>/dev/null || true
+fi
+chmod +x /data/secondlook/faults.sh /data/secondlook/bin/* 2>/dev/null || true
+'
 
 echo "[install] Deployed to root@${IP}:/data/secondlook (port ${SSH_PORT})."
