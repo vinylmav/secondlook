@@ -48,6 +48,7 @@ typedef struct {
     uint32_t pad0;
     uint64_t write_idx;       /* next monotonic sample index to be written */
     uint64_t start_idx;       /* earliest valid sample index in current generation */
+    uint64_t heartbeat_ns;    /* CLOCK_MONOTONIC timestamp updated every 40 ms tick */
     char     record_name[64];
     sl_ring_chan_t  chans[SL_MAX_CHANS];
     sl_alarm_desc_t last_alarm;
@@ -105,7 +106,8 @@ static inline void sl_wave_end_write(sl_wave_ring_t *r) {
 static inline int sl_wave_read_phys(const sl_wave_ring_t *r, uint64_t end_idx,
                                     int n, float out_bufs[SL_MAX_CHANS][SL_WIN_SAMPLES],
                                     uint32_t *out_nchan, uint8_t out_kinds[SL_MAX_CHANS],
-                                    uint64_t *out_write_idx, uint32_t *out_gen) {
+                                    uint64_t *out_write_idx, uint32_t *out_gen,
+                                    uint64_t *out_hb_ns) {
     if (!r || n <= 0 || n > SL_WIN_SAMPLES) {
         return -1;
     }
@@ -123,6 +125,7 @@ static inline int sl_wave_read_phys(const sl_wave_ring_t *r, uint64_t end_idx,
         }
         uint64_t w = r->write_idx;
         uint64_t s_min = r->start_idx;
+        uint64_t hb = r->heartbeat_ns;
         uint32_t gen = r->generation;
         uint64_t target_end = (end_idx == UINT64_MAX) ? w : end_idx;
         if (target_end > w || target_end < (uint64_t)n ||
@@ -159,6 +162,7 @@ static inline int sl_wave_read_phys(const sl_wave_ring_t *r, uint64_t end_idx,
             if (out_nchan) *out_nchan = nchan;
             if (out_write_idx) *out_write_idx = w;
             if (out_gen) *out_gen = gen;
+            if (out_hb_ns) *out_hb_ns = hb;
             return 0;
         }
     }

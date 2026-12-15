@@ -143,6 +143,7 @@ static int load_record(const char *path, float start_sec) {
     g_ring->fault_flags = 0;
     g_ring->start_idx   = prefill_start;
     g_ring->write_idx   = start_sample;
+    g_ring->heartbeat_ns = mono_ns();
     extract_rec_name(path, g_ring->record_name);
     memset(&g_ring->last_alarm, 0, sizeof(g_ring->last_alarm));
     memset(g_ring->chans, 0, sizeof(g_ring->chans));
@@ -222,9 +223,19 @@ static int on_tick(message_context_t *ctp, int code, unsigned flags, void *handl
     (void)flags;
     (void)handle;
 
-    if (!g_loaded) return 0;
+    if (!g_loaded) {
+        if (g_ring) {
+            sl_wave_begin_write(g_ring);
+            g_ring->heartbeat_ns = mono_ns();
+            sl_wave_end_write(g_ring);
+        }
+        return 0;
+    }
 
     if (g_cur_sample >= g_rec.nsamples) {
+        sl_wave_begin_write(g_ring);
+        g_ring->heartbeat_ns = mono_ns();
+        sl_wave_end_write(g_ring);
         g_eof_ticks++;
         if (g_playlist_count > 0 && g_eof_ticks >= EOF_HOLD_TICKS) {
             g_playlist_idx = (g_playlist_idx + 1) % g_playlist_count;
@@ -243,6 +254,7 @@ static int on_tick(message_context_t *ctp, int code, unsigned flags, void *handl
 
     sl_wave_begin_write(g_ring);
     g_ring->fault_flags = fflags;
+    g_ring->heartbeat_ns = mono_ns();
     for (uint32_t i = 0; i < n; i++) {
         uint32_t s_idx = g_cur_sample + i;
         uint32_t slot = s_idx & (SL_RING_CAP - 1u);
