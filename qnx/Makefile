@@ -1,13 +1,34 @@
 QNX_VARIANT ?= gcc_ntox86_64
 CC := qcc
-CFLAGS := -V$(QNX_VARIANT) -O2 -Wall -Wextra -Werror
+CFLAGS := -V$(QNX_VARIANT) -O2 -Wall -Wextra -Werror -Iinclude -I../core
+LDFLAGS := -V$(QNX_VARIANT)
+
+CORE_SRCS := ../core/filt.c ../core/qrs.c ../core/pulse.c ../core/sqi.c ../core/rules.c
+SLR_SRCS  := ../core/slr.c
+
+BINS := bin/annunciator bin/bedsim bin/verifier bin/slinject
 
 .PHONY: all clean hello
 
-all: hello
+all: $(BINS)
+
+bin:
+	mkdir -p bin
+
+bin/annunciator: annunciator/annunciator.c $(CORE_SRCS) include/sl_proto.h include/sl_ring.h | bin
+	$(CC) $(CFLAGS) -o $@ annunciator/annunciator.c $(CORE_SRCS) -lm
+
+bin/bedsim: bedsim/bedsim.c $(SLR_SRCS) ../core/rules.c ../core/filt.c ../core/qrs.c ../core/pulse.c ../core/sqi.c include/sl_proto.h include/sl_ring.h | bin
+	$(CC) $(CFLAGS) -o $@ bedsim/bedsim.c $(SLR_SRCS) $(CORE_SRCS) -lm
+
+bin/verifier: verifier/verifier.c $(CORE_SRCS) include/sl_proto.h include/sl_ring.h | bin
+	$(CC) $(CFLAGS) -o $@ verifier/verifier.c $(CORE_SRCS) -lm
+
+bin/slinject: slinject/slinject.c include/sl_proto.h | bin
+	$(CC) $(CFLAGS) -o $@ slinject/slinject.c
 
 hello: hello.c
-	$(CC) $(CFLAGS) -o $@ $<
+	$(CC) -V$(QNX_VARIANT) -O2 -Wall -Wextra -Werror -o $@ $<
 
 clean:
-	rm -f hello *.o *.d
+	rm -rf bin hello *.o *.d

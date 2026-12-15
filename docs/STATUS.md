@@ -115,5 +115,27 @@ Target tool availability (stock `mkqnximage --type=qemu --arch=x86_64` default i
 ### What Is Next
 - **P3 (`p3-runtime`):** Implement `qnx/include/sl_proto.h`, `qnx/include/sl_ring.h`, `bedsim`, `verifier`, `annunciator`, and `slinject`, then verify end-to-end on the QNX 8.0 target.
 
+## 2026-12-15 00:19 EST — Phase P3 (QNX runtime)
+
+### Gate Checklist
+- [x] `qnx/Makefile` compiles `annunciator`, `bedsim`, `verifier`, and `slinject` cleanly with `qcc -Vgcc_ntox86_64 -O2 -Wall -Wextra -Werror`.
+- [x] End-to-end on QNX 8.0 target: false asystole (`a109l`) -> `QUIET` (`ASY_BEATS`, `hr=59.6`), true asystole (`a161l`) -> `LOUD` (`NO_EVIDENCE`), with our verifier compute latency printed (`14501us`, `7903us`).
+- [x] `slay -f verifier` during run -> active slot forced `LOUD` (`VERIFIER_DOWN`) and next alarm (`a109l`) immediately `LOUD` with reason `VERIFIER_DOWN`.
+
+### Evidence
+```text
+[ann] ready on secondlook_ann (bedsim_uid=1001 verifier_uid=1002)
+[ann] VERIFIER UP pid=1736728 chid=1 scoid=65538
+[ann] QUIET id=1 ASYSTOLE                 reason=ASY_BEATS ev_ch=2 hr=59.6 compute=14501us
+[ann] LOUD  id=2 ASYSTOLE                 reason=NO_EVIDENCE ev_ch=-1 hr=0.0 compute=7903us
+[ann] VERIFIER DOWN — forcing active slots LOUD
+[ann] LOUD  id=1 ASYSTOLE                 reason=VERIFIER_DOWN ev_ch=-1 hr=0.0 compute=0us
+[ann] LOUD  id=3 ASYSTOLE                 reason=VERIFIER_DOWN ev_ch=-1 hr=0.0 compute=0us
+```
+
+### What Is Next
+- **P4 (`p4-safety`):** Implement `slforge`, `target/faults.sh` (F1–F8 × 10 runs), `target/slm-secondlook.xml` (or `mkqnximage` snippets + SLM), and `target/secondlook.policy` (or UID fallback within 3 h box), plus `docs/SAFETY.md`.
+
+
 
 
