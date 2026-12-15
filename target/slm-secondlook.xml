@@ -1,0 +1,53 @@
+<SLM:system>
+  <SLM:component name="annunciator">
+    <SLM:command>/data/secondlook/bin/annunciator</SLM:command>
+    <SLM:args>--bedsim-uid 1001 --verifier-uid 1002</SLM:args>
+    <SLM:waitfor wait="pathname">/dev/name/local/secondlook_ann</SLM:waitfor>
+    <SLM:type>annunciator_t</SLM:type>
+    <SLM:repair>restart</SLM:repair>
+  </SLM:component>
+
+  <SLM:component name="bedsim-ecg">
+    <SLM:depend>annunciator</SLM:depend>
+    <SLM:command>/data/secondlook/bin/bedsim</SLM:command>
+    <SLM:args>--dev ecg --playlist /data/secondlook/playlist.txt --uid 1001</SLM:args>
+    <SLM:waitfor wait="pathname">/dev/sl/bed4/ecg</SLM:waitfor>
+    <SLM:type>bedsim_t</SLM:type>
+    <SLM:repair>restart</SLM:repair>
+  </SLM:component>
+
+  <SLM:component name="bedsim-ppg">
+    <SLM:depend>annunciator</SLM:depend>
+    <SLM:command>/data/secondlook/bin/bedsim</SLM:command>
+    <SLM:args>--dev ppg --playlist /data/secondlook/playlist.txt --uid 1001</SLM:args>
+    <SLM:waitfor wait="pathname">/dev/sl/bed4/ppg</SLM:waitfor>
+    <SLM:type>bedsim_t</SLM:type>
+    <SLM:repair>restart</SLM:repair>
+  </SLM:component>
+
+  <SLM:component name="bedsim-abp">
+    <SLM:depend>annunciator</SLM:depend>
+    <SLM:command>/data/secondlook/bin/bedsim</SLM:command>
+    <SLM:args>--dev abp --playlist /data/secondlook/playlist.txt --uid 1001</SLM:args>
+    <SLM:waitfor wait="pathname">/dev/sl/bed4/abp</SLM:waitfor>
+    <SLM:type>bedsim_t</SLM:type>
+    <SLM:repair>restart</SLM:repair>
+  </SLM:component>
+
+  <SLM:component name="verifier">
+    <SLM:depend>annunciator</SLM:depend>
+    <SLM:depend>bedsim-ecg</SLM:depend>
+    <SLM:command>/data/secondlook/bin/verifier</SLM:command>
+    <SLM:args>--fault-hooks --uid 1002</SLM:args>
+    <SLM:type>verifier_t</SLM:type>
+    <SLM:repair>restart</SLM:repair>
+  </SLM:component>
+
+  <SLM:component name="wardview">
+    <SLM:depend>annunciator</SLM:depend>
+    <SLM:command>/data/secondlook/bin/wardview</SLM:command>
+    <SLM:args>--port 8080 --web /data/secondlook/web/index.html --uid 1003</SLM:args>
+    <SLM:type>wardview_t</SLM:type>
+    <SLM:repair>restart</SLM:repair>
+  </SLM:component>
+</SLM:system>
