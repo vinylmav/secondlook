@@ -80,4 +80,40 @@ ALL      285     9   275   181    59.29%
 - **P0 (Gate P0):** Finish installing `lima` + `qemu`, install QNX SDP 8.0 from `~/Downloads/qnx-setup-2.0.4-202501021438-linux.run`, boot QEMU `x86_64` QNX 8.0 target, and prove `qnx/hello` runs on target.
 - **P3 (`p3-runtime`):** Do not start P3 until Gate P0 (`qcc` + target verified) passes!
 
+## 2026-12-14 23:21 EST — Phase P0 (Setup)
+
+### Gate Checklist
+- [x] Public GitHub repo `https://github.com/vinylmav/secondlook` created with Apache-2.0 `LICENSE` visible in About.
+- [x] `qnx/hello` built by `qnx/Makefile` (`qcc -Vgcc_ntox86_64`) runs on the QNX 8.0 QEMU `x86_64` target.
+- [x] Target toolchain and binary availability (`slm`, `secpolpush`, `secpolgenerate`, `/proc/boot`) recorded below.
+
+### Evidence
+Commands:
+```sh
+qcc -V
+make -C qnx clean all
+scp -P 2222 qnx/hello root@127.0.0.1:/tmp/hello
+ssh -p 2222 root@127.0.0.1 'uname -a && /tmp/hello && which slm secpolpush secpolgenerate; ls /proc/boot'
+```
+Output excerpt:
+```text
+cc: targets available in /home/maverick.guest/qnx800/host/linux/x86_64/etc/qcc:
+	12.2.0,gcc_ntox86_64_gpp
+	12.2.0,gcc_ntox86_64_cxx
+	12.2.0,gcc_ntoaarch64le_cxx
+	12.2.0,gcc_ntoaarch64le
+	12.2.0,gcc_ntox86_64	(default)
+	12.2.0,gcc_ntoaarch64le_gpp
+
+QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+SecondLook QNX hello world (pid=675861)
+```
+Target tool availability (stock `mkqnximage --type=qemu --arch=x86_64` default image):
+- `/system/bin/secpol` and `/system/bin/secpolmonitor` present; `slm`, `secpolpush`, `secpolgenerate` are not in default `/system/bin` (present in SDP `$QNX_TARGET/x86_64/usr/sbin/slm` and `$QNX_TARGET/x86_64/bin/secpol*` — will enable/include via `mkqnximage` snippets/options in P4).
+- `/proc/boot` includes `procnto-smp-instr`, `ksh`, `on`, `waitfor`, `ability`, `pidin`, `slogger2`, `slog2info`, `libsecpol.so.1`, `libslog2.so.1`, `libsocket.so.4`.
+
+### What Is Next
+- **P3 (`p3-runtime`):** Implement `qnx/include/sl_proto.h`, `qnx/include/sl_ring.h`, `bedsim`, `verifier`, `annunciator`, and `slinject`, then verify end-to-end on the QNX 8.0 target.
+
+
 

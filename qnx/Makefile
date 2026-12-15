@@ -1,5 +1,5 @@
 QNX_VARIANT ?= gcc_ntox86_64
-CC ?= qcc
+CC := qcc
 CFLAGS := -V$(QNX_VARIANT) -O2 -Wall -Wextra -Werror
 
 .PHONY: all clean hello
