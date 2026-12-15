@@ -80,4 +80,62 @@ ALL      285     9   275   181    59.29%
 - **P0 (Gate P0):** Finish installing `lima` + `qemu`, install QNX SDP 8.0 from `~/Downloads/qnx-setup-2.0.4-202501021438-linux.run`, boot QEMU `x86_64` QNX 8.0 target, and prove `qnx/hello` runs on target.
 - **P3 (`p3-runtime`):** Do not start P3 until Gate P0 (`qcc` + target verified) passes!
 
+## 2026-12-14 23:21 EST — Phase P0 (Setup)
+
+### Gate Checklist
+- [x] Public GitHub repo `https://github.com/vinylmav/secondlook` created with Apache-2.0 `LICENSE` visible in About.
+- [x] `qnx/hello` built by `qnx/Makefile` (`qcc -Vgcc_ntox86_64`) runs on the QNX 8.0 QEMU `x86_64` target.
+- [x] Target toolchain and binary availability (`slm`, `secpolpush`, `secpolgenerate`, `/proc/boot`) recorded below.
+
+### Evidence
+Commands:
+```sh
+qcc -V
+make -C qnx clean all
+scp -P 2222 qnx/hello root@127.0.0.1:/tmp/hello
+ssh -p 2222 root@127.0.0.1 'uname -a && /tmp/hello && which slm secpolpush secpolgenerate; ls /proc/boot'
+```
+Output excerpt:
+```text
+cc: targets available in /home/maverick.guest/qnx800/host/linux/x86_64/etc/qcc:
+	12.2.0,gcc_ntox86_64_gpp
+	12.2.0,gcc_ntox86_64_cxx
+	12.2.0,gcc_ntoaarch64le_cxx
+	12.2.0,gcc_ntoaarch64le
+	12.2.0,gcc_ntox86_64	(default)
+	12.2.0,gcc_ntoaarch64le_gpp
+
+QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+SecondLook QNX hello world (pid=675861)
+```
+Target tool availability (stock `mkqnximage --type=qemu --arch=x86_64` default image):
+- `/system/bin/secpol` and `/system/bin/secpolmonitor` present; `slm`, `secpolpush`, `secpolgenerate` are not in default `/system/bin` (present in SDP `$QNX_TARGET/x86_64/usr/sbin/slm` and `$QNX_TARGET/x86_64/bin/secpol*` — will enable/include via `mkqnximage` snippets/options in P4).
+- `/proc/boot` includes `procnto-smp-instr`, `ksh`, `on`, `waitfor`, `ability`, `pidin`, `slogger2`, `slog2info`, `libsecpol.so.1`, `libslog2.so.1`, `libsocket.so.4`.
+
+### What Is Next
+- **P3 (`p3-runtime`):** Implement `qnx/include/sl_proto.h`, `qnx/include/sl_ring.h`, `bedsim`, `verifier`, `annunciator`, and `slinject`, then verify end-to-end on the QNX 8.0 target.
+
+## 2026-12-15 00:19 EST — Phase P3 (QNX runtime)
+
+### Gate Checklist
+- [x] `qnx/Makefile` compiles `annunciator`, `bedsim`, `verifier`, and `slinject` cleanly with `qcc -Vgcc_ntox86_64 -O2 -Wall -Wextra -Werror`.
+- [x] End-to-end on QNX 8.0 target: false asystole (`a109l`) -> `QUIET` (`ASY_BEATS`, `hr=59.6`), true asystole (`a161l`) -> `LOUD` (`NO_EVIDENCE`), with our verifier compute latency printed (`14501us`, `7903us`).
+- [x] `slay -f verifier` during run -> active slot forced `LOUD` (`VERIFIER_DOWN`) and next alarm (`a109l`) immediately `LOUD` with reason `VERIFIER_DOWN`.
+
+### Evidence
+```text
+[ann] ready on secondlook_ann (bedsim_uid=1001 verifier_uid=1002)
+[ann] VERIFIER UP pid=1736728 chid=1 scoid=65538
+[ann] QUIET id=1 ASYSTOLE                 reason=ASY_BEATS ev_ch=2 hr=59.6 compute=14501us
+[ann] LOUD  id=2 ASYSTOLE                 reason=NO_EVIDENCE ev_ch=-1 hr=0.0 compute=7903us
+[ann] VERIFIER DOWN — forcing active slots LOUD
+[ann] LOUD  id=1 ASYSTOLE                 reason=VERIFIER_DOWN ev_ch=-1 hr=0.0 compute=0us
+[ann] LOUD  id=3 ASYSTOLE                 reason=VERIFIER_DOWN ev_ch=-1 hr=0.0 compute=0us
+```
+
+### What Is Next
+- **P4 (`p4-safety`):** Implement `slforge`, `target/faults.sh` (F1–F8 × 10 runs), `target/slm-secondlook.xml` (or `mkqnximage` snippets + SLM), and `target/secondlook.policy` (or UID fallback within 3 h box), plus `docs/SAFETY.md`.
+
+
+
 
