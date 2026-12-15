@@ -136,6 +136,39 @@ Target tool availability (stock `mkqnximage --type=qemu --arch=x86_64` default i
 ### What Is Next
 - **P4 (`p4-safety`):** Implement `slforge`, `target/faults.sh` (F1–F8 × 10 runs), `target/slm-secondlook.xml` (or `mkqnximage` snippets + SLM), and `target/secondlook.policy` (or UID fallback within 3 h box), plus `docs/SAFETY.md`.
 
+## 2026-12-15 03:07 EST — Phase P4 (Safety: fault tests, SLM, security policy)
+
+### Gate Checklist
+- [x] `target/faults.sh --iters 10` passes **10/10 on all 8 tests** (`OVERALL: 80 of 80 passed`) on QNX 8.0 QEMU `x86_64`; documented in `docs/SAFETY.md`.
+- [x] System cold-boots straight into SecondLook via SLM (`/dev/slm_secondlook` started by `target/snippets/post_start.custom`) with all 6 components `ACTIVE INITIALIZED`.
+- [x] Immutable QNX security policy (`mkqnximage --secpol=secure`, `target/secondlook.policy`) active; F5 `on -T wardview_t /data/secondlook/bin/slforge` refused at kernel level (`errno=1: Operation not permitted`).
+
+### Evidence
+```text
+SUMMARY F1: 10 of 10 passed
+SUMMARY F2: 10 of 10 passed
+SUMMARY F3: 10 of 10 passed
+SUMMARY F4: 10 of 10 passed
+SUMMARY F5: 10 of 10 passed
+SUMMARY F6: 10 of 10 passed
+SUMMARY F7: 10 of 10 passed
+SUMMARY F8: 10 of 10 passed
+OVERALL: 80 of 80 passed
+
+# After QEMU cold reboot:
+annunciator  /data/secondlook/bin/annunciator  ACTIVE    INITIALIZED  225303
+bedsim-ecg   /data/secondlook/bin/bedsim       ACTIVE    INITIALIZED  245780
+bedsim-ppg   /data/secondlook/bin/bedsim       ACTIVE    INITIALIZED  245781
+bedsim-abp   /data/secondlook/bin/bedsim       ACTIVE    INITIALIZED  245782
+verifier     /data/secondlook/bin/verifier     ACTIVE    INITIALIZED  245785
+wardview     /data/secondlook/bin/wardview     ACTIVE    INITIALIZED  245784
+REFUSED at name_open (uid=1003 errno=1: Operation not permitted)
+```
+
+### What Is Next
+- **P5 (`p5-wardview`):** Implement full `qnx/wardview/wardview.c` (HTTP+SSE), offline `web/index.html`, QNX `qnx/sleval/sleval.c` (750-record diff against `build/host_frozen.csv`), and 6-record demo playlist in `docs/DEMO.md`.
+
+
 
 
 
