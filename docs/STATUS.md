@@ -168,6 +168,32 @@ REFUSED at name_open (uid=1003 errno=1: Operation not permitted)
 ### What Is Next
 - **P5 (`p5-wardview`):** Implement full `qnx/wardview/wardview.c` (HTTP+SSE), offline `web/index.html`, QNX `qnx/sleval/sleval.c` (750-record diff against `build/host_frozen.csv`), and 6-record demo playlist in `docs/DEMO.md`.
 
+## 2026-12-15 08:30 EST — Phase P5 (Ward dashboard + on-target 750-record evaluation)
+
+### Gate Checklist
+- [x] `qnx/wardview/wardview.c` (`port 8080`, `GET /`, `GET /api/state`, `GET /api/stream` 10 Hz SSE -> 50 Hz decimated channels, `O_RDONLY`/`PROT_READ` shm, `wardview_t` UID `1003` prio `10`) and single-file offline `web/index.html` run live from the QNX target at `http://127.0.0.1:8080`.
+- [x] Live dashboard screenshots captured in `docs/wardview-quiet.png` (`a163l` false ASY -> `QUIET`) and `docs/wardview-loud.png` (`a167l` true ASY -> `LOUD`).
+- [x] `qnx/sleval/sleval.c` compiled with `qcc` and executed on QNX across all 750 `.slr` files (`build/qnx_frozen.csv`): `diff -u` on columns 1–7 against `build/host_frozen.csv` returns **0 differences across 750 records**.
+- [x] 6-record retrospective (`...l`) demo playlist (`a163l`, `a109l`, `a167l`, `t383l`, `v221l`, `b331l`) verified live on QNX and documented in `docs/DEMO.md`.
+
+### Evidence
+```text
+diff -u <(cut -d, -f1-7 build/host_frozen.csv) <(cut -d, -f1-7 build/qnx_frozen.csv)
+# -> Wrote build/qnx_frozen.csv rows: 750
+# -> PARITY DIFF: IDENTICAL (0 differences across 750 records)
+
+a109l,ASY,0,SUSPECT,ASY_BEATS,2,59.6,2120
+a163l,ASY,0,SUSPECT,ASY_BEATS,2,76.9,1912
+a167l,ASY,1,CONFIRMED,NO_EVIDENCE,-1,0.0,2398
+b331l,EBR,0,SUSPECT,EBR_RATE,2,79.6,2291
+t383l,ETC,0,SUSPECT,ETC_RATE,2,95.4,2024
+v221l,VTA,1,CONFIRMED,CONFIRMED_EVENT,-1,0.0,2511
+```
+
+### What Is Next
+- **P7 (`p7-packaging`):** Populate `README.md` (§7.1 all 8 sections), create `docs/QNX-EVIDENCE.md` (§7.2 API map + timestamps), verify clean-clone build reproducibility, commit & open PR, and guide Maverick through PR merges + `< 3:00` YouTube recording + Devpost submission.
+
+
 
 
 
