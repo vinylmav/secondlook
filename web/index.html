@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SecondLook · Bed 4 Ward Monitor</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b1118;
+      --surface: #121a24;
+      --surface-2: #182330;
+      --border: #2a394a;
+      --text: #edf2f7;
+      --muted: #9eb0c4;
+      --loud: #ff4d4f;
+      --loud-bg: rgba(255, 77, 79, 0.16);
+      --quiet: #f5a623;
+      --quiet-bg: rgba(245, 166, 35, 0.16);
+      --good: #34d399;
+      --down: #94a3b8;
+      --down-bg: rgba(148, 163, 184, 0.16);
+      --ecg-stroke: #34d399;
+      --ppg-stroke: #38bdf8;
+      --abp-stroke: #f87171;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    :where(button, a, [tabindex]):focus-visible {
+      outline: 3px solid #38bdf8;
+      outline-offset: 2px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0.75rem 1.25rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.125rem;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+
+    .subtitle {
+      font-size: 0.8125rem;
+      color: var(--muted);
+    }
+
+    .header-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.3rem 0.7rem;
+      border-radius: 999px;
+      font-size: 0.8125rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+    }
+
+    .pill-up { color: var(--good); border-color: rgba(52, 211, 153, 0.45); }
+    .pill-down { color: var(--down); border-color: var(--down); background: var(--down-bg); }
+    .pill-loud { color: #ffd4d5; border-color: var(--loud); background: var(--loud-bg); }
+    .pill-quiet { color: #fde6b8; border-color: var(--quiet); background: var(--quiet-bg); }
+
+    button {
+      cursor: pointer;
+      min-height: 34px;
+      padding: 0.35rem 0.75rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.8125rem;
+      font-weight: 600;
+    }
+
+    button:hover { border-color: #5b738c; }
+    button.active { border-color: var(--good); color: var(--good); }
+    button.silence { border-color: var(--loud); color: #ffd4d5; background: var(--loud-bg); }
+
+    main {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 0.75rem 1.25rem 0.9rem;
+      display: grid;
+      gap: 0.75rem;
+    }
+
+    .status-banner {
+      border-radius: 8px;
+      padding: 0.7rem 1rem;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-weight: 600;
+    }
+
+    .status-banner.state-loud {
+      border-color: var(--loud);
+      background: var(--loud-bg);
+      color: #ffe3e3;
+    }
+
+    .status-banner.state-quiet {
+      border-color: var(--quiet);
+      background: var(--quiet-bg);
+      color: #fff1d6;
+    }
+
+    .status-banner.state-down {
+      border-color: var(--down);
+      background: var(--down-bg);
+      color: #e2e8f0;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.85rem 1rem;
+    }
+
+    .panel-title {
+      margin: 0 0 0.65rem;
+      font-size: 0.9375rem;
+      font-weight: 700;
+      color: var(--text);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .wave-grid {
+      display: grid;
+      gap: 0.55rem;
+    }
+
+    .wave-row {
+      display: grid;
+      grid-template-columns: 155px 1fr;
+      gap: 0.75rem;
+      align-items: center;
+      background: #080d13;
+      border: 1px solid #1f2d3d;
+      border-radius: 6px;
+      padding: 0.4rem 0.6rem;
+    }
+
+    .wave-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    .wave-name {
+      font-weight: 700;
+      font-size: 0.875rem;
+    }
+
+    .sqi-badge {
+      display: inline-block;
+      width: fit-content;
+      padding: 0.12rem 0.45rem;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      border: 1px solid transparent;
+    }
+
+    .sqi-good { color: #a7f3d0; background: rgba(52, 211, 153, 0.16); border-color: rgba(52, 211, 153, 0.45); }
+    .sqi-poor { color: #fde6b8; background: var(--quiet-bg); border-color: var(--quiet); }
+    .sqi-missing { color: #cbd5e1; background: var(--down-bg); border-color: var(--down); }
+
+    canvas.wave-canvas {
+      width: 100%;
+      height: 54px;
+      display: block;
+    }
+
+    .table-wrap {
+      overflow: auto;
+      max-height: 210px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.875rem;
+    }
+
+    caption {
+      text-align: left;
+      font-weight: 700;
+      font-size: 0.9375rem;
+      margin-bottom: 0.6rem;
+      color: var(--text);
+    }
+
+    th, td {
+      padding: 0.55rem 0.65rem;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 0.12rem 0.5rem;
+      border-radius: 4px;
+      font-weight: 700;
+      font-size: 0.75rem;
+      margin-right: 0.45rem;
+      border: 1px solid transparent;
+    }
+
+    .badge-loud { color: #ffd4d5; background: var(--loud-bg); border-color: var(--loud); }
+    .badge-quiet { color: #fde6b8; background: var(--quiet-bg); border-color: var(--quiet); }
+    .badge-down { color: #e2e8f0; background: var(--down-bg); border-color: var(--down); }
+
+    .meta-line {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-top: 0.15rem;
+    }
+
+    .counters {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 0.65rem;
+    }
+
+    .stat-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.6rem 0.75rem;
+    }
+
+    .stat-label {
+      font-size: 0.75rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .stat-val {
+      font-size: 1.35rem;
+      font-weight: 700;
+      margin-top: 0.15rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    footer {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 0 1.25rem 1.25rem;
+      font-size: 0.78rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    @media (max-width: 680px) {
+      .wave-row { grid-template-columns: 1fr; }
+    }
+
+    @media (forced-colors: active) {
+      .panel, .stat-card, .wave-row, .pill, button, .badge, .sqi-badge {
+        border: 1px solid CanvasText;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>SecondLook &middot; Bed 4 &middot; research demo, not a medical device</h1>
+      <div class="subtitle">Fail-loud alarm verifier on QNX Neutrino 8.0 &middot; Record: <span id="rec-name">loading...</span></div>
+    </div>
+    <div class="header-controls">
+      <span id="verifier-pill" class="pill pill-down">Verifier: Checking</span>
+      <span id="stream-pill" class="pill">Stream: Connecting</span>
+      <button id="audio-btn" type="button">Audio: Off (Click to Enable)</button>
+      <button id="mute-loud-btn" type="button" class="silence" hidden>Silence Horn</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="sr-assertive" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
+    <div id="sr-polite" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+    <div id="status-banner" class="status-banner" role="status">
+      <span id="status-text">Monitoring Bed 4 streams (250 Hz ring &rarr; 50 Hz live view)</span>
+      <span id="latency-text" class="meta-line"></span>
+    </div>
+
+    <section class="panel" aria-labelledby="waves-heading">
+      <h2 id="waves-heading" class="panel-title">
+        <span>Live Bed 4 Waveforms (50 Hz display)</span>
+        <span class="subtitle">Quality labelled Good / Poor / Missing</span>
+      </h2>
+      <div id="wave-grid" class="wave-grid"></div>
+    </section>
+
+    <section class="panel">
+      <div class="table-wrap">
+        <table>
+          <caption>Alarm Verification Log</caption>
+          <thead>
+            <tr>
+              <th scope="col">What the monitor said</th>
+              <th scope="col">What SecondLook did</th>
+            </tr>
+          </thead>
+          <tbody id="alarm-tbody">
+            <tr><td colspan="2" class="meta-line">Waiting for monitor alarms...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section aria-label="Session Counters" class="counters">
+      <div class="stat-card">
+        <div class="stat-label">Alarms</div>
+        <div class="stat-val" id="cnt-alarms">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Sounded (LOUD)</div>
+        <div class="stat-val" id="cnt-loud">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Quiet Notices</div>
+        <div class="stat-val" id="cnt-quiet">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Late Verdicts</div>
+        <div class="stat-val" id="cnt-late">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Verifier Restarts</div>
+        <div class="stat-val" id="cnt-restarts">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Max Compute (us)</div>
+        <div class="stat-val" id="cnt-maxus">0</div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>SecondLook fails LOUD within 250 ms if the verifier hangs, disconnects, or lacks clean corroborating signal.</span>
+    <span>Research demo, not a medical device. Data: PhysioNet/CinC Challenge 2015 (ODC-By 1.0).</span>
+  </footer>
+
+  <script>
+    (function () {
+      const BUF_LEN = 300; // 6 s at 50 Hz
+      const DEFAULTS = [
+        { name: "ECG II", kind: 1, stroke: "#34d399" },
+        { name: "ECG V",  kind: 1, stroke: "#60a5fa" },
+        { name: "PLETH",  kind: 2, stroke: "#38bdf8" },
+        { name: "ABP",    kind: 3, stroke: "#f87171" }
+      ];
+
+      const waveState = DEFAULTS.map((d) => ({
+        name: d.name,
+        kind: d.kind,
+        stroke: d.stroke,
+        quality: "Missing",
+        samples: new Array(BUF_LEN).fill(null),
+        canvas: null,
+        badgeEl: null,
+        nameEl: null
+      }));
+
+      const waveGrid = document.getElementById("wave-grid");
+      for (const ch of waveState) {
+        const row = document.createElement("div");
+        row.className = "wave-row";
+
+        const meta = document.createElement("div");
+        meta.className = "wave-meta";
+
+        const nameEl = document.createElement("div");
+        nameEl.className = "wave-name";
+        nameEl.textContent = ch.name;
+
+        const badgeEl = document.createElement("span");
+        badgeEl.className = "sqi-badge sqi-missing";
+        badgeEl.textContent = "Missing";
+
+        meta.appendChild(nameEl);
+        meta.appendChild(badgeEl);
+
+        const canvas = document.createElement("canvas");
+        canvas.className = "wave-canvas";
+        canvas.width = 900;
+        canvas.height = 54;
+        canvas.setAttribute("aria-label", ch.name + " waveform");
+
+        row.appendChild(meta);
+        row.appendChild(canvas);
+        waveGrid.appendChild(row);
+
+        ch.canvas = canvas;
+        ch.badgeEl = badgeEl;
+        ch.nameEl = nameEl;
+      }
+
+      // WebAudio synthesized alerts (zero audio files)
+      let audioCtx = null;
+      let audioEnabled = false;
+      let loudTimer = null;
+
+      const audioBtn = document.getElementById("audio-btn");
+      const muteLoudBtn = document.getElementById("mute-loud-btn");
+
+      function ensureAudio() {
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (Ctx) audioCtx = new Ctx();
+        }
+        if (audioCtx && audioCtx.state === "suspended") {
+          audioCtx.resume().catch(() => {});
+        }
+      }
+
+      function playTone(freq, durSec, type, gainPeak, whenOffset) {
+        if (!audioEnabled || !audioCtx) return;
+        const t0 = audioCtx.currentTime + (whenOffset || 0);
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type || "sine";
+        osc.frequency.setValueAtTime(freq, t0);
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.exponentialRampToValueAtTime(gainPeak, t0 + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + durSec);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(t0);
+        osc.stop(t0 + durSec + 0.02);
+      }
+
+      function playQuietChime() {
+        playTone(523.25, 0.18, "sine", 0.14, 0.0);
+        playTone(659.25, 0.24, "sine", 0.12, 0.14);
+      }
+
+      function playLoudBurst() {
+        playTone(880, 0.14, "triangle", 0.25, 0.0);
+        playTone(698.46, 0.14, "triangle", 0.25, 0.16);
+        playTone(880, 0.16, "triangle", 0.25, 0.32);
+      }
+
+      function startLoudHorn() {
+        if (!audioEnabled) return;
+        stopLoudHorn();
+        muteLoudBtn.hidden = false;
+        playLoudBurst();
+        loudTimer = setInterval(playLoudBurst, 1400);
+      }
+
+      function stopLoudHorn() {
+        if (loudTimer) {
+          clearInterval(loudTimer);
+          loudTimer = null;
+        }
+        muteLoudBtn.hidden = true;
+      }
+
+      audioBtn.addEventListener("click", () => {
+        audioEnabled = !audioEnabled;
+        if (audioEnabled) {
+          ensureAudio();
+          audioBtn.textContent = "Audio: On";
+          audioBtn.classList.add("active");
+          playQuietChime();
+        } else {
+          stopLoudHorn();
+          audioBtn.textContent = "Audio: Off (Click to Enable)";
+          audioBtn.classList.remove("active");
+        }
+      });
+
+      muteLoudBtn.addEventListener("click", stopLoudHorn);
+
+      const seenSeqs = new Set();
+      const eventRows = [];
+      let lastSeenSeq = 0;
+
+      function formatAction(ev) {
+        const st = ev.state;
+        const r = ev.reason;
+        const hrTxt = ev.hr > 0 ? ev.hr.toFixed(1) + "/min" : "no pulse";
+        if (st === "QUIET") {
+          stopLoudHorn();
+          if (r === "ASY_BEATS") {
+            return {
+              badgeClass: "badge-quiet",
+              badgeText: "QUIET",
+              detail: "Quiet: check ECG leads \u2014 independent pulse shows " + hrTxt
+            };
+          }
+          if (r === "EBR_RATE") {
+            return {
+              badgeClass: "badge-quiet",
+              badgeText: "QUIET",
+              detail: "Quiet: bradycardia unconfirmed \u2014 rate is " + hrTxt
+            };
+          }
+          if (r === "ETC_RATE") {
+            return {
+              badgeClass: "badge-quiet",
+              badgeText: "QUIET",
+              detail: "Quiet: tachycardia artifact suspected \u2014 true rate " + hrTxt
+            };
+          }
+          return {
+            badgeClass: "badge-quiet",
+            badgeText: "QUIET",
+            detail: "Quiet: " + (ev.text || r) + " (" + hrTxt + ")"
+          };
+        }
+
+        if (r === "VERIFIER_DOWN") {
+          return {
+            badgeClass: "badge-down",
+            badgeText: "SOUNDED · VERIFIER DOWN",
+            detail: "Sounded (LOUD): Verifier offline \u2014 fail-loud fallback active"
+          };
+        }
+        if (r === "MAX_QUIET_REACHED") {
+          return {
+            badgeClass: "badge-loud",
+            badgeText: "SOUNDED · ESCALATED",
+            detail: "Escalated to LOUD after 30 s max quiet window"
+          };
+        }
+        if (r === "NO_VERDICT_IN_TIME") {
+          return {
+            badgeClass: "badge-loud",
+            badgeText: "SOUNDED · DEADLINE",
+            detail: "Sounded (LOUD): 250 ms hold budget expired before verdict"
+          };
+        }
+        return {
+          badgeClass: "badge-loud",
+          badgeText: "SOUNDED",
+          detail: "Sounded (LOUD): " + (ev.text || r)
+        };
+      }
+
+      function renderEvents() {
+        const tbody = document.getElementById("alarm-tbody");
+        if (eventRows.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="2" class="meta-line">Waiting for monitor alarms...</td></tr>';
+          return;
+        }
+        tbody.innerHTML = "";
+        for (const ev of eventRows) {
+          const tr = document.createElement("tr");
+          const tdMon = document.createElement("td");
+          const tdAct = document.createElement("td");
+          const fmt = formatAction(ev);
+
+          const monTitle = document.createElement("div");
+          monTitle.style.fontWeight = "700";
+          monTitle.textContent = ev.alarm_type + " \u00b7 Alarm #" + ev.alarm_id;
+
+          const monMeta = document.createElement("div");
+          monMeta.className = "meta-line";
+          monMeta.textContent = "Bed 4 \u00b7 t=" + (ev.t_ms / 1000).toFixed(1) + " s";
+
+          tdMon.appendChild(monTitle);
+          tdMon.appendChild(monMeta);
+
+          const badge = document.createElement("span");
+          badge.className = "badge " + fmt.badgeClass;
+          badge.textContent = fmt.badgeText;
+
+          const desc = document.createElement("span");
+          desc.textContent = fmt.detail;
+
+          const actMeta = document.createElement("div");
+          actMeta.className = "meta-line";
+          const latStr = ev.compute_us > 0 ? (ev.compute_us + " \u00b5s verify") : "0 \u00b5s (timeout/fallback)";
+          actMeta.textContent = "Reason: " + ev.reason + " \u00b7 " + latStr + " \u00b7 ev_ch=" + ev.ev_ch;
+
+          tdAct.appendChild(badge);
+          tdAct.appendChild(desc);
+          tdAct.appendChild(actMeta);
+
+          tr.appendChild(tdMon);
+          tr.appendChild(tdAct);
+          tbody.appendChild(tr);
+        }
+      }
+
+      function drawChannel(ch) {
+        const ctx = ch.canvas.getContext("2d");
+        const w = ch.canvas.width;
+        const h = ch.canvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        ctx.strokeStyle = "#172230";
+        ctx.lineWidth = 1;
+        for (let x = 0; x < w; x += 150) {
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+        }
+        ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
+
+        const valid = ch.samples.filter((v) => typeof v === "number" && Number.isFinite(v));
+        if (valid.length < 2) {
+          ctx.fillStyle = "#64748b";
+          ctx.font = "12px sans-serif";
+          ctx.fillText("Signal missing / lead off", 12, h / 2 + 4);
+          return;
+        }
+
+        let minV = Infinity, maxV = -Infinity;
+        for (const v of valid) {
+          if (v < minV) minV = v;
+          if (v > maxV) maxV = v;
+        }
+        let span = maxV - minV;
+        if (span < 0.05) {
+          const mid = (maxV + minV) * 0.5;
+          minV = mid - 0.5;
+          maxV = mid + 0.5;
+          span = 1.0;
+        }
+        const pad = 6;
+        const usableH = h - 2 * pad;
+
+        ctx.strokeStyle = ch.quality === "Poor" ? "#f5a623" : ch.stroke;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        let penDown = false;
+        for (let i = 0; i < BUF_LEN; i++) {
+          const v = ch.samples[i];
+          const x = (i / (BUF_LEN - 1)) * w;
+          if (typeof v !== "number" || !Number.isFinite(v)) {
+            penDown = false;
+            continue;
+          }
+          const y = h - pad - ((v - minV) / span) * usableH;
+          if (!penDown) {
+            ctx.moveTo(x, y);
+            penDown = true;
+          } else {
+            ctx.lineTo(x, y);
+          }
+        }
+        ctx.stroke();
+      }
+
+      function applyTick(data, isInitialSnapshot) {
+        if (!data) return;
+
+        document.getElementById("rec-name").textContent = data.record || "none";
+
+        const vPill = document.getElementById("verifier-pill");
+        if (data.verifier_up) {
+          vPill.textContent = "Verifier: UP";
+          vPill.className = "pill pill-up";
+        } else {
+          vPill.textContent = "Verifier: DOWN (Fail-Loud)";
+          vPill.className = "pill pill-down";
+        }
+
+        const c = data.counters || {};
+        document.getElementById("cnt-alarms").textContent = c.alarms ?? 0;
+        document.getElementById("cnt-loud").textContent = c.loud ?? 0;
+        document.getElementById("cnt-quiet").textContent = c.quiet ?? 0;
+        document.getElementById("cnt-late").textContent = c.late_verdicts ?? 0;
+        document.getElementById("cnt-restarts").textContent = c.verifier_restarts ?? 0;
+        document.getElementById("cnt-maxus").textContent = c.max_verdict_us ?? 0;
+
+        if (Array.isArray(data.channels)) {
+          for (let i = 0; i < 4 && i < data.channels.length; i++) {
+            const src = data.channels[i];
+            const dst = waveState[i];
+            dst.name = src.name || DEFAULTS[i].name;
+            dst.quality = src.quality || "Missing";
+            dst.nameEl.textContent = dst.name;
+            dst.badgeEl.textContent = dst.quality;
+            dst.badgeEl.className = "sqi-badge " + (
+              dst.quality === "Good" ? "sqi-good" :
+              dst.quality === "Poor" ? "sqi-poor" : "sqi-missing"
+            );
+
+            const pts = Array.isArray(src.samples) ? src.samples : [];
+            if (pts.length > 0) {
+              for (const pt of pts) {
+                dst.samples.shift();
+                dst.samples.push(pt);
+              }
+            } else {
+              for (let k = 0; k < 5; k++) {
+                dst.samples.shift();
+                dst.samples.push(null);
+              }
+            }
+            drawChannel(dst);
+          }
+        }
+
+        if (Array.isArray(data.events) && data.events.length > 0) {
+          let newLoud = false;
+          let newQuiet = false;
+          let latestEv = null;
+          for (const ev of data.events) {
+            if (seenSeqs.has(ev.seq)) continue;
+            seenSeqs.add(ev.seq);
+            if (ev.seq > lastSeenSeq) lastSeenSeq = ev.seq;
+            eventRows.unshift(ev);
+            if (eventRows.length > 40) eventRows.pop();
+            latestEv = ev;
+            if (!isInitialSnapshot) {
+              if (ev.state === "LOUD") newLoud = true;
+              else if (ev.state === "QUIET") newQuiet = true;
+            }
+          }
+
+          if (latestEv) {
+            renderEvents();
+            const fmt = formatAction(latestEv);
+            const banner = document.getElementById("status-banner");
+            const stText = document.getElementById("status-text");
+            const latText = document.getElementById("latency-text");
+            stText.textContent = "Alarm #" + latestEv.alarm_id + " (" + latestEv.alarm_type + "): " + fmt.detail;
+            latText.textContent = latestEv.compute_us > 0 ? ("Verdict in " + latestEv.compute_us + " \u00b5s") : "Timeout / Fallback";
+
+            if (latestEv.state === "LOUD") {
+              banner.className = "status-banner " + (latestEv.reason === "VERIFIER_DOWN" ? "state-down" : "state-loud");
+              if (!isInitialSnapshot) {
+                document.getElementById("sr-assertive").textContent = stText.textContent;
+              }
+            } else if (latestEv.state === "QUIET") {
+              banner.className = "status-banner state-quiet";
+              if (!isInitialSnapshot) {
+                document.getElementById("sr-polite").textContent = stText.textContent;
+              }
+            }
+
+            if (newLoud) startLoudHorn();
+            else if (newQuiet) {
+              stopLoudHorn();
+              playQuietChime();
+            }
+          }
+        }
+      }
+
+      async function loadInitial() {
+        try {
+          const resp = await fetch("/api/state", { cache: "no-store" });
+          if (resp.ok) {
+            const snap = await resp.json();
+            applyTick(snap, true);
+          }
+        } catch (e) {
+          // Stream reconnect below will recover
+        }
+      }
+
+      function connectStream() {
+        const sPill = document.getElementById("stream-pill");
+        const es = new EventSource("/api/stream");
+        es.onopen = () => {
+          sPill.textContent = "Stream: Live (10 Hz SSE)";
+          sPill.className = "pill pill-up";
+        };
+        es.addEventListener("tick", (msg) => {
+          try {
+            const data = JSON.parse(msg.data);
+            applyTick(data, false);
+          } catch (e) {}
+        });
+        es.onerror = () => {
+          sPill.textContent = "Stream: Reconnecting...";
+          sPill.className = "pill pill-down";
+        };
+      }
+
+      loadInitial().then(connectStream);
+    })();
+  </script>
+</body>
+</html>
